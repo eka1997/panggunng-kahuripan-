@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Panggung Kahuripan 3D</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+[hidden]{display:none!important}
+/* Layout: full-bleed 3D canvas; floating glass panels pinned to safe-area edges; vertical cut slider on the right edge */
+:root{
+  --bg:#e9e6e1; --panel:rgba(250,248,245,.86); --line:rgba(40,36,32,.14);
+  --fg:#2a2622; --muted:#6f675e; --accent:#b4552d; --accent-fg:#fff; --chip:#f3efe9;
+  --sky-top:#f4f1ec; --sky-bot:#d9d3ca;
+  --display:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1c1a18; --panel:rgba(36,33,30,.86); --line:rgba(255,245,235,.12);
+  --fg:#efe9e1; --muted:#a69d92; --accent:#e07a4b; --accent-fg:#1c1a18; --chip:#2e2a26;
+  --sky-top:#2a2724; --sky-bot:#151311; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1c1a18; --panel:rgba(36,33,30,.86); --line:rgba(255,245,235,.12);
+  --fg:#efe9e1; --muted:#a69d92; --accent:#e07a4b; --accent-fg:#1c1a18; --chip:#2e2a26;
+  --sky-top:#2a2724; --sky-bot:#151311; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--display);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#stage{position:fixed;inset:0;background:linear-gradient(var(--sky-top),var(--sky-bot))}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.panel{position:fixed;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:14px;z-index:5}
+#brand{top:calc(12px + env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));padding:10px 14px}
+#brand b{font-weight:800;letter-spacing:.14em;font-size:15px}
+#brand small{display:block;color:var(--muted);font-size:11px;letter-spacing:.04em;margin-top:2px}
+#layers{top:calc(12px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));padding:6px;
+  display:flex;flex-wrap:wrap;gap:4px;max-width:58vw;justify-content:flex-end}
+.chip{font:600 12px var(--display);border:1px solid var(--line);background:var(--chip);color:var(--fg);
+  padding:7px 10px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+#bar{left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:8px;
+  display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center;width:min(560px,calc(100% - 92px - max(12px,env(safe-area-inset-left,0px))))}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;gap:2px;border:1px solid var(--line)}
+.seg button{font:600 13px var(--display);border:0;background:transparent;color:var(--fg);padding:8px 11px;border-radius:8px;cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-fg)}
+select{font:600 13px var(--display);background:var(--chip);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-width:150px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#cut{right:max(12px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);width:62px;padding:10px 0;
+  display:flex;flex-direction:column;align-items:center;gap:8px}
+#cut .lab{font:500 10px var(--mono);color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+#cut .val{font:500 12px var(--mono);font-variant-numeric:tabular-nums}
+#cutWrap{height:min(42vh,300px);width:44px;position:relative}
+#cutRange{position:absolute;left:50%;top:50%;width:min(42vh,300px);height:44px;transform:translate(-50%,-50%) rotate(-90deg);
+  accent-color:var(--accent);background:transparent;margin:0}
+#full{font:600 11px var(--display);border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:8px;padding:6px 8px;cursor:pointer}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));
+  font:400 11px var(--mono);color:var(--muted);z-index:4;white-space:nowrap;transition:opacity .6s}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:20;
+  background:var(--bg);font:500 13px var(--mono);color:var(--muted)}
+#load .t{font:800 30px var(--display);letter-spacing:.2em;color:var(--fg)}
+#prog{width:200px;height:3px;background:var(--line);border-radius:3px;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+@media (max-width:520px){#bar{width:calc(100% - 24px);left:12px;transform:none;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  #cut{top:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));transform:none}
+  #cutWrap{height:34vh}#cutRange{width:34vh}#hint{bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+  #layers{max-width:62vw}
+  #layers{top:calc(66px + env(safe-area-inset-top,0px));left:12px;right:auto;max-width:none;justify-content:flex-start}}
+#dimBtn{font:600 13px var(--display);border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:10px;padding:8px 10px;cursor:pointer}
+#dimBtn[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+#card{left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));width:min(440px,calc(100% - 24px));padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+#card .row{display:flex;align-items:center;gap:8px}
+#card .code{font:600 12px var(--mono);background:var(--accent);color:var(--accent-fg);border-radius:6px;padding:3px 7px;white-space:nowrap}
+#card .nm{font-weight:600;font-size:15px;line-height:1.25;min-width:0;flex:1}
+#card .kind{font-size:12px;color:var(--muted)}
+#card ul{margin:0;padding-left:18px;font-size:12px;color:var(--fg)}
+#card .acts{display:flex;gap:6px;margin-top:4px}
+#card .acts button{flex:1;font:600 13px var(--display);border-radius:10px;padding:10px;border:1px solid var(--line);background:var(--chip);color:var(--fg);cursor:pointer}
+#card .acts .go{background:var(--accent);color:var(--accent-fg);border-color:transparent;flex:2}
+#gk{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
+#gkHead{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--panel)}
+#gkHead .t{flex:1;min-width:0;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gkHead .t small{display:block;font:400 11px var(--mono);color:var(--muted)}
+#gkHead button{font:600 13px var(--display);border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:10px;padding:9px 12px;cursor:pointer}
+#gkHead .close{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+#gkView{flex:1;position:relative;overflow:hidden;touch-action:none;background:#fff}
+#gkImg{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}
+#gkTip{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);font:400 11px var(--mono);color:#6f675e;background:rgba(255,255,255,.85);padding:4px 8px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div id="stage"></div>
+
+<div id="brand" class="panel"><b>PANGGUNG KAHURIPAN</b><small>Lantai hollow 4x8 · pedestal cor · atap kanal C · gambar kerja terlampir</small></div>
+
+<div id="layers" class="panel" role="group" aria-label="Lapisan">
+  <button class="chip" id="ly-pondasi" aria-pressed="true">Pondasi</button>
+  <button class="chip" id="ly-rangka" aria-pressed="true">Rangka lantai</button>
+  <button class="chip" id="ly-cover" aria-pressed="true">Cover GRC</button>
+  <button class="chip" id="ly-kolom" aria-pressed="true">Kolom</button>
+  <button class="chip" id="ly-rangkaatap" aria-pressed="true">Rangka atap</button>
+  <button class="chip" id="ly-atap" aria-pressed="true">Atap</button>
+  <button class="chip" id="ly-dinding" aria-pressed="true">Bilik/tirai</button>
+  <button class="chip" id="ly-lampu" aria-pressed="true">Lampu</button>
+  <button class="chip" id="ly-site" aria-pressed="true">Site</button>
+  <button class="chip" id="ly-garis" aria-pressed="true">Garis</button>
+</div>
+
+<div id="cut" class="panel">
+  <span class="lab">Potong</span>
+  <span class="val" id="cutVal">utuh</span>
+  <div id="cutWrap"><input type="range" id="cutRange" min="0.05" max="7" step="0.01" value="7" aria-label="Tinggi potongan horizontal (m)"></div>
+  <button id="full" title="Tampilkan bangunan utuh">Utuh</button>
+</div>
+
+<div id="bar" class="panel">
+  <div class="seg" role="group" aria-label="Arah pandang">
+    <button id="v-3d" class="on">3D</button><button id="v-top">Atas</button><button id="v-front">Depan</button><button id="v-side">Samping</button>
+  </div>
+  <select id="scene" aria-label="Scene"><option value="">Scene…</option></select>
+  <select id="sheetSel" aria-label="Gambar kerja"><option value="">Gambar kerja…</option><optgroup label="UMUM"><option value="0">G-01 SAMPUL &amp; DAFTAR GAMBAR</option></optgroup><optgroup label="GK KONSTRUKSI (ASLI, 21-12-2026)"><option value="1">GK-01 PERSPEKTIF KONSTRUKSI &amp; SPESIFIKASI</option><option value="2">GK-02 DENAH TITIK PEDESTAL &amp; PONDASI</option><option value="3">GK-03 DENAH BEARER &amp; JOIST HOLLOW 4X8</option><option value="4">GK-04 DENAH COVER GRC 10 MM &amp; PENGAKU</option><option value="5">GK-05 POTONGAN LANTAI A-A &amp; B-B</option><option value="6">GK-06 DETAIL PEDESTAL P1 &amp; P2</option><option value="7">GK-07 DETAIL TEPI, TUMPUAN &amp; SAMBUNGAN</option><option value="8">GK-08 DENAH RANGKA ATAP KANAL C</option><option value="9">GK-09 KUDA-KUDA &amp; DETAIL KANAL C75.75</option><option value="10">GK-10 PERHITUNGAN RINGKAS &amp; DAFTAR MATERIAL</option></optgroup><optgroup label="KONSTRUKSI - DETAIL DIMENSI (AS KE AS)"><option value="11">KS-01 DENAH TITIK PEDESTAL &amp; PONDASI (DIMENSI AS KE AS)</option><option value="12">KS-02 DENAH BEARER, JOIST &amp; PENGAKU HOLLOW 40x80x2</option><option value="13">KS-03 DENAH RANGKA ATAP KANAL C75.75 &amp; KOLOM BAMBU</option><option value="14">KS-04 TAMPAK DEPAN - KONSTRUKSI</option><option value="15">KS-05 TAMPAK SAMPING KANAN - KONSTRUKSI</option><option value="16">KS-06 POTONGAN A-A (AS 3) - KONSTRUKSI</option><option value="17">KS-07 POTONGAN B-B (AS C) - KONSTRUKSI</option><option value="18">KS-08 AKSONOMETRI KONSTRUKSI (COVER DISEMBUNYIKAN)</option></optgroup><optgroup label="JADI / SUDAH DI-COVER"><option value="19">CV-01 DENAH LANTAI JADI - POLA COVER GRC 10 MM</option><option value="20">CV-02 DENAH ATAP (TAMPAK ATAS)</option><option value="21">CV-03 TAMPAK DEPAN (JADI / COVER)</option><option value="22">CV-04 TAMPAK BELAKANG (JADI / COVER)</option><option value="23">CV-05 TAMPAK SAMPING KIRI (JADI / COVER)</option><option value="24">CV-06 TAMPAK SAMPING KANAN (JADI / COVER)</option><option value="25">CV-07 POTONGAN A-A (AS 3) - JADI</option><option value="26">CV-08 POTONGAN B-B (AS C) - JADI</option><option value="27">CV-09 AKSONOMETRI JADI (COVER GRC &amp; ATAP)</option></optgroup><optgroup label="AKSONOMETRI"><option value="28">AX-01 BUILDING AXONOMETRIC VIEW (ROOF &amp; CEILING OMITTED)</option></optgroup></select>
+  <button id="dimBtn" aria-pressed="false" hidden>Dimensi</button>
+</div>
+
+<div id="hint">1 jari: putar · 2 jari: zoom & geser · ketuk komponen untuk spesifikasi & gambar kerja</div>
+
+<div id="card" class="panel" hidden>
+  <div class="row"><span class="code" id="cCode"></span><span class="nm" id="cName"></span></div>
+  <div class="kind" id="cKind"></div>
+  <ul id="cMats"></ul>
+  <div class="acts"><button class="go" id="cGo">Lihat gambar kerja</button><button id="cAlt">Lembar terkait</button><button id="cClose">Tutup</button></div>
+</div>
+
+<div id="gk" hidden>
+  <div id="gkHead"><div class="t" id="gkTitle"></div><button id="gkFit">Pas layar</button><button class="close" id="gkClose">Tutup</button></div>
+  <div id="gkView"><img id="gkImg" alt="Gambar kerja"><div id="gkTip">cubit / scroll untuk zoom · seret untuk geser</div></div>
+</div>
+
+<div id="load"><div class="t">KAHURIPAN</div><div id="prog"><i></i></div><div id="loadTxt">Memuat model 3D…</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.localClippingEnabled = true;
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 400);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.09; controls.screenSpacePanning = true;
+controls.minDistance = 0.5; controls.maxDistance = 60; controls.maxPolarAngle = Math.PI * 0.98;
+controls.touches = {ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN};
+
+// Mode material akurat: tanpa pencahayaan/exposure; tekstur & warna tampil apa adanya (unlit)
+renderer.toneMapping = THREE.NoToneMapping;
+
+// horizontal cut plane: keeps geometry below height h (m)
+const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 7);
+const CLIP = [cutPlane];
+const TOP = 7;
+let cutRing = null;
+
+// building frame (unit): x -0.68..8.82, z -13.83..0 (m)
+const C = new THREE.Vector3(4.0, 1.6, -3.75);
+const VIEWS = {"3d": {"pos": [15.5, 8.5, 9.0], "tgt": [4.0, 1.6, -3.75]}, "top": {"pos": [4.0, 30, -3.7], "tgt": [4.0, 0, -3.75]}, "front": {"pos": [4.0, 2.4, 15.0], "tgt": [4.0, 2.2, -3.75]}, "side": {"pos": [23.0, 2.4, -3.75], "tgt": [4.0, 2.2, -3.75]}};
+let anim = null;
+function fly(pos, tgt, ms){
+  const p0 = camera.position.clone(), t0 = controls.target.clone();
+  const p1 = new THREE.Vector3(...pos), t1 = new THREE.Vector3(...tgt);
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dur = reduce ? 0 : (ms || 700), st = performance.now();
+  anim = now => {
+    let k = dur ? Math.min(1, (now - st) / dur) : 1; k = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+    camera.position.lerpVectors(p0, p1, k); controls.target.lerpVectors(t0, t1, k);
+    if (k >= 1) anim = null;
+  };
+}
+function setView(id){
+  if (id !== 'top' && orthoOn) setOrtho(false);
+  $('dimBtn').hidden = id !== 'top';
+  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.id === 'v-' + id));
+  const v = VIEWS[id]; fly(v.pos, v.tgt);
+  $('scene').value = '';
+  if (location.hash && /^#scene-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+['3d','top','front','side'].forEach(id => $('v-' + id).addEventListener('click', () => setView(id)));
+
+// cut slider
+function setCut(h){
+  h = Math.max(0.05, Math.min(TOP, h));
+  cutPlane.constant = h;
+  $('cutRange').value = h;
+  $('cutVal').textContent = h >= TOP - 0.01 ? 'utuh' : '+' + h.toFixed(2).replace('.', ',');
+  if (cutRing){ cutRing.position.y = h - 0.002; cutRing.visible = h < TOP - 0.01; }
+}
+$('cutRange').addEventListener('input', e => setCut(parseFloat(e.target.value)));
+$('full').addEventListener('click', () => setCut(TOP));
+
+// layers
+const groups = {}; const LON = {};
+function setLayer(name, on){
+  const b = $('ly-' + name); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  LON[name] = on;
+  for (const g in groups){ groups[g].visible = LON[g] !== false; groups[g].traverse(o => { if (o.isLineSegments || o.isLine) o.visible = LON.garis !== false; }); }
+}
+["pondasi", "rangka", "cover", "kolom", "rangkaatap", "atap", "dinding", "lampu", "site", "garis"].forEach(n => $('ly-' + n).addEventListener('click', () => {
+  setLayer(n, $('ly-' + n).getAttribute('aria-pressed') !== 'true');
+}));
+
+const CAMS = [{"name": "Tampilan tersimpan", "pos": [-21.302, 14.771, 43.354], "tgt": [-17.504, 13.019, 39.051]}, {"name": "Scene 1", "pos": [-8.274, 2.279, 7.263], "tgt": [-2.274, 2.294, 7.314]}, {"name": "KONSTRUKSI", "pos": [-9.992, 6.813, 10.609], "tgt": [-5.89, 5.363, 6.478]}, {"name": "JADI - COVER GRC", "pos": [-6.692, 3.813, 9.609], "tgt": [-2.909, 3.164, 4.997]}];
+// SketchUp scenes (+ preset lapisan)
+const PRESET = {'KONSTRUKSI': {cover: false, atap: false, dinding: false, lampu: false, rangkaatap: true},
+                'JADI - COVER GRC': {}};
+const ALLLAY = ["pondasi", "rangka", "cover", "kolom", "rangkaatap", "atap", "dinding", "lampu", "site"];
+const sel = $('scene');
+const SCN = [];
+CAMS.forEach(c => { if (/tersimpan/i.test(c.name)) return; SCN.push(c); });
+SCN.sort((a, b) => (PRESET[b.name] ? 1 : 0) - (PRESET[a.name] ? 1 : 0));
+SCN.forEach((c, i) => { const o = document.createElement('option'); o.value = String(i + 1);
+  o.textContent = PRESET[c.name] ? 'Scene ' + c.name : c.name; sel.appendChild(o); });
+function slug(t){ return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function goScene(n){
+  const c = SCN[+n - 1]; if (!c) return false;
+  if (orthoOn) setOrtho(false); $('dimBtn').hidden = true;
+  document.querySelectorAll('.seg button').forEach(b => b.classList.remove('on'));
+  sel.value = String(n);
+  const p = PRESET[c.name];
+  if (p){ ALLLAY.forEach(k => setLayer(k, p[k] !== false)); setCut(TOP); }
+  fly(c.pos, c.tgt, 900);
+  return true;
+}
+sel.addEventListener('change', () => {
+  if (!sel.value) return;
+  goScene(sel.value);
+  history.replaceState(null, '', '#scene-' + slug(SCN[+sel.value - 1].name));
+});
+function fromHash(){
+  const m = /^#scene-(.+)$/.exec(location.hash || '');
+  if (!m) return false;
+  const i = SCN.findIndex(c => slug(c.name) === m[1] || String(SCN.indexOf(c) + 1) === m[1]);
+  return i >= 0 && goScene(i + 1);
+}
+window.addEventListener('hashchange', fromHash);
+// =================== orthographic top view + dimensions ===================
+const ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
+ortho.up.set(0, 0, -1); ortho.position.set(4.0, 40, -3.75);
+const controls2 = new THREE.OrbitControls(ortho, renderer.domElement);
+controls2.enableRotate = false; controls2.screenSpacePanning = true; controls2.enabled = false; controls2.enableDamping = true;
+controls2.target.set(4.0, 0, -3.75); controls2.minZoom = 0.4; controls2.maxZoom = 12;
+controls2.mouseButtons = {LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN};
+controls2.touches = {ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN};
+let orthoOn = false, cutBeforeDims = 7;
+function fitOrtho(){
+  const w = stage.clientWidth, h = stage.clientHeight, asp = w / h;
+  const W = 13.6, H = 12.2;                         // model + dimension strings (m)
+  let hh = H / 2; if (hh * asp < W / 2) hh = (W / 2) / asp;
+  ortho.left = -hh * asp; ortho.right = hh * asp; ortho.top = hh; ortho.bottom = -hh; ortho.updateProjectionMatrix();
+}
+const dimGroup = new THREE.Group(); dimGroup.visible = false; scene.add(dimGroup);
+const DY = 6.6;                                    // drawn above everything
+const P = (x, y) => new THREE.Vector3(x / 1000, DY, -y / 1000);
+function textSprite(str, rot){
+  const c = document.createElement('canvas'), g = c.getContext('2d'), fs = 64;
+  g.font = '600 ' + fs + 'px "IBM Plex Mono", ui-monospace, monospace';
+  const w = Math.ceil(g.measureText(str).width) + 16; c.width = w; c.height = fs + 16;
+  g.font = '600 ' + fs + 'px "IBM Plex Mono", ui-monospace, monospace'; g.fillStyle = '#2a2622'; g.textBaseline = 'middle';
+  g.fillText(str, 8, c.height / 2);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  const m = new THREE.SpriteMaterial({map: t, depthTest: false, transparent: true, rotation: rot || 0});
+  const sp = new THREE.Sprite(m); const hgt = 0.2; sp.scale.set(hgt * c.width / c.height, hgt, 1); sp.renderOrder = 11;
+  return sp;
+}
+const DIMS = [["x", -700, [0, 200, 1720, 3240, 4760, 6280, 7800, 8000], null, -1], ["x", -1500, [-900, 0, 8000, 8900], null, -1], ["x", -2200, [-900, 8900], null, -1], ["x", 7900, [1850, 2750, 3240, 4760, 5250], null, 1], ["y", -1300, [0, 200, 1600, 3000, 4400, 5800, 7300, 7500], null, -1], ["y", -2100, [0, 6000, 7500], null, -1], ["y", 9500, [0, 2440, 4880, 6000, 6750, 7500], null, 1]];
+(function buildDims(){
+  const solid = [], dashed = [];
+  DIMS.forEach(([ax, c, pts, ext, side]) => {
+    const a = pts[0], b = pts[pts.length - 1];
+    if (ax === 'x'){
+      solid.push(P(a - 150, c), P(b + 150, c));
+      pts.forEach((p, i) => {
+        solid.push(P(p - 45, c - 45), P(p + 45, c + 45));
+        if (ext){ const e = ext[i]; const dir = Math.sign(e - c); dashed.push(P(p, e - dir * 60), P(p, c - dir * 120)); }
+      });
+      let nk = 0;
+      for (let i = 0; i < pts.length - 1; i++){
+        const span = pts[i + 1] - pts[i]; let off = 150; if (span < 600){ nk++; off = 150 + (nk % 2 ? 330 : 0); }
+        const sp = textSprite(String(Math.round(span)));
+        sp.position.copy(P((pts[i] + pts[i + 1]) / 2, c + side * (off + 60))); dimGroup.add(sp);
+      }
+    } else {
+      solid.push(P(c, a - 150), P(c, b + 150));
+      pts.forEach((p, i) => {
+        solid.push(P(c - 45, p - 45), P(c + 45, p + 45));
+        if (ext){ const e = ext[i]; const dir = Math.sign(e - c); dashed.push(P(e - dir * 60, p), P(c - dir * 120, p)); }
+      });
+      let nk = 0;
+      for (let i = 0; i < pts.length - 1; i++){
+        const span = pts[i + 1] - pts[i]; let off = 150; if (span < 600){ nk++; off = 150 + (nk % 2 ? 330 : 0); }
+        const sp = textSprite(String(Math.round(span)), Math.PI / 2);
+        sp.position.copy(P(c + side * (off + 60), (pts[i] + pts[i + 1]) / 2)); dimGroup.add(sp);
+      }
+    }
+  });
+  const lm = new THREE.LineBasicMaterial({color: 0x2a2622, depthTest: false});
+  const ls = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(solid), lm); ls.renderOrder = 10; dimGroup.add(ls);
+  const dm = new THREE.LineDashedMaterial({color: 0x6f675e, dashSize: 0.06, gapSize: 0.06, depthTest: false});
+  const ld = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(dashed), dm); ld.computeLineDistances(); ld.renderOrder = 10; dimGroup.add(ld);
+})();
+function setOrtho(on){
+  orthoOn = on;
+  $('dimBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
+  dimGroup.visible = on; if (groups.site) groups.site.visible = on ? false : LON.site !== false;
+  controls.enabled = !on; controls2.enabled = on;
+  if (on){ cutBeforeDims = cutPlane.constant; setCut(1.5); fitOrtho(); ortho.zoom = 1; ortho.updateProjectionMatrix();
+           controls2.target.set(4.0, 0, -3.75); ortho.position.set(4.0, 40, -3.75); }
+  else setCut(cutBeforeDims);
+}
+$('dimBtn').addEventListener('click', () => setOrtho(!orthoOn));
+
+// =================== picking furniture / wall treatment ===================
+const ITEMS = {"P1": {"code": "P1", "name": "Pedestal P1 + footplat (kolom bambu)", "kind": "Pedestal 320x320 · footplat 800x800x250 · dasar -600 · 6 titik (as 1 & 6 × A, C, E)", "sheet": "KS-01", "img": "gk/KS-01.jpg", "alt": "GK-06", "altimg": "gk/GK-06.jpg", "mats": ["KS-01 – DENAH TITIK PEDESTAL & PONDASI (DIMENSI AS KE AS)", "GK-06 – DETAIL PEDESTAL P1 & P2"]}, "P2": {"code": "P2", "name": "Pedestal P2 + footplat (rangka lantai)", "kind": "Pedestal 200x200 · footplat 500x500x200 · dasar -400 · puncak +520 · 26 titik", "sheet": "KS-01", "img": "gk/KS-01.jpg", "alt": "GK-06", "altimg": "gk/GK-06.jpg", "mats": ["KS-01 – DENAH TITIK PEDESTAL & PONDASI (DIMENSI AS KE AS)", "GK-06 – DETAIL PEDESTAL P1 & P2"]}, "TANGGA": {"code": "TANGGA", "name": "Tangga cor", "kind": "3 anak tangga, optrede ±175, antrede 300 · samping kiri/kanan lebar 1200 (+tepi 1500), belakang 950", "sheet": "CV-01", "img": "gk/CV-01.jpg", "alt": "KS-01", "altimg": "gk/KS-01.jpg", "mats": ["CV-01 – DENAH LANTAI JADI - POLA COVER GRC 10 MM", "KS-01 – DENAH TITIK PEDESTAL & PONDASI (DIMENSI AS KE AS)"]}, "PLAT": {"code": "PLAT", "name": "Base plate & siku", "kind": "Base plate 150x150x10 di P2 · siku L70x70x7 di P1", "sheet": "KS-02", "img": "gk/KS-02.jpg", "alt": "GK-07", "altimg": "gk/GK-07.jpg", "mats": ["KS-02 – DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "GK-07 – DETAIL TEPI, TUMPUAN & SAMBUNGAN"]}, "BEARER": {"code": "BEARER", "name": "Bearer dobel hollow 40x80x2", "kind": "2 batang di atas pedestal, as 1-6 @1520 · atas bearer +610", "sheet": "KS-02", "img": "gk/KS-02.jpg", "alt": "GK-03", "altimg": "gk/GK-03.jpg", "mats": ["KS-02 – DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "GK-03 – DENAH BEARER & JOIST HOLLOW 4X8"]}, "JOIST": {"code": "JOIST", "name": "Joist hollow 40x80x2", "kind": "@305 arah kiri-kanan, dobel di nat GRC · atas joist +690", "sheet": "KS-02", "img": "gk/KS-02.jpg", "alt": "GK-03", "altimg": "gk/GK-03.jpg", "mats": ["KS-02 – DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "GK-03 – DENAH BEARER & JOIST HOLLOW 4X8"]}, "PENGAKU": {"code": "PENGAKU", "name": "Pengaku hollow 40x80x2 rebah", "kind": "@1000 di bawah nat GRC", "sheet": "KS-02", "img": "gk/KS-02.jpg", "alt": "GK-04", "altimg": "gk/GK-04.jpg", "mats": ["KS-02 – DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "GK-04 – DENAH COVER GRC 10 MM & PENGAKU"]}, "SKIRT": {"code": "SKIRT", "name": "Rangka skirt hollow 40x80x2", "kind": "Keliling tepi lantai, tiang @1000, rel bawah +50", "sheet": "KS-02", "img": "gk/KS-02.jpg", "alt": "GK-07", "altimg": "gk/GK-07.jpg", "mats": ["KS-02 – DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "GK-07 – DETAIL TEPI, TUMPUAN & SAMBUNGAN"]}, "GRC": {"code": "GRC", "name": "Cover lantai GRC 10 mm", "kind": "Panel 2440x1000 (16), 1120x1000 (8), 750x833 (6) · lantai jadi +700", "sheet": "CV-01", "img": "gk/CV-01.jpg", "alt": "GK-04", "altimg": "gk/GK-04.jpg", "mats": ["CV-01 – DENAH LANTAI JADI - POLA COVER GRC 10 MM", "GK-04 – DENAH COVER GRC 10 MM & PENGAKU"]}, "LISPLANK": {"code": "LISPLANK", "name": "Lisplank GRC 10 mm", "kind": "Keliling tepi lantai, tinggi 80", "sheet": "CV-01", "img": "gk/CV-01.jpg", "alt": "GK-07", "altimg": "gk/GK-07.jpg", "mats": ["CV-01 – DENAH LANTAI JADI - POLA COVER GRC 10 MM", "GK-07 – DETAIL TEPI, TUMPUAN & SAMBUNGAN"]}, "PLATLANDAS": {"code": "PLATLANDAS", "name": "Pelat landas kolom 240x240x10", "kind": "Dudukan kolom bambu di atas P1", "sheet": "CV-01", "img": "gk/CV-01.jpg", "alt": "GK-06", "altimg": "gk/GK-06.jpg", "mats": ["CV-01 – DENAH LANTAI JADI - POLA COVER GRC 10 MM", "GK-06 – DETAIL PEDESTAL P1 & P2"]}, "KOLOM": {"code": "KOLOM", "name": "Kolom bambu", "kind": "4 batang per titik P1 (6 titik) + 2 kolom belakang · +700 s/d +3920", "sheet": "KS-03", "img": "gk/KS-03.jpg", "alt": "KS-07", "altimg": "gk/KS-07.jpg", "mats": ["KS-03 – DENAH RANGKA ATAP KANAL C75.75 & KOLOM BAMBU", "KS-07 – POTONGAN B-B (AS C) - KONSTRUKSI"]}, "RING": {"code": "RING", "name": "Ring balok hollow 50x100", "kind": "Di atas kolom bambu, +3820 s/d +3920", "sheet": "KS-03", "img": "gk/KS-03.jpg", "alt": "KS-05", "altimg": "gk/KS-05.jpg", "mats": ["KS-03 – DENAH RANGKA ATAP KANAL C75.75 & KOLOM BAMBU", "KS-05 – TAMPAK SAMPING KANAN - KONSTRUKSI"]}, "TRUSS": {"code": "TRUSS", "name": "Rangka atap kanal C75.75", "kind": "Kuda-kuda K1-K6 @1120 + KT, bentang 7600, sudut 28°, nok +6033", "sheet": "KS-03", "img": "gk/KS-03.jpg", "alt": "GK-09", "altimg": "gk/GK-09.jpg", "mats": ["KS-03 – DENAH RANGKA ATAP KANAL C75.75 & KOLOM BAMBU", "GK-09 – KUDA-KUDA & DETAIL KANAL C75.75"]}, "ATAP": {"code": "ATAP", "name": "Penutup atap", "kind": "Sesuai model · puncak +6220 · overstek lihat CV-02", "sheet": "CV-02", "img": "gk/CV-02.jpg", "alt": "CV-03", "altimg": "gk/CV-03.jpg", "mats": ["CV-02 – DENAH ATAP (TAMPAK ATAS)", "CV-03 – TAMPAK DEPAN (JADI / COVER)"]}, "CAPING": {"code": "CAPING", "name": "Ornamen caping", "kind": "Dekoratif, ukuran konfirmasi lapangan", "sheet": "CV-03", "img": "gk/CV-03.jpg", "alt": "CV-09", "altimg": "gk/CV-09.jpg", "mats": ["CV-03 – TAMPAK DEPAN (JADI / COVER)", "CV-09 – AKSONOMETRI JADI (COVER GRC & ATAP)"]}, "BAMBU": {"code": "BAMBU", "name": "Lis & bambu dekoratif", "kind": "Dekoratif, ukuran konfirmasi lapangan", "sheet": "CV-03", "img": "gk/CV-03.jpg", "alt": "CV-09", "altimg": "gk/CV-09.jpg", "mats": ["CV-03 – TAMPAK DEPAN (JADI / COVER)", "CV-09 – AKSONOMETRI JADI (COVER GRC & ATAP)"]}, "BILIK": {"code": "BILIK", "name": "Bilik bambu (penutup skirt)", "kind": "Keliling kolong panggung, tinggi ±620", "sheet": "CV-03", "img": "gk/CV-03.jpg", "alt": "GK-07", "altimg": "gk/GK-07.jpg", "mats": ["CV-03 – TAMPAK DEPAN (JADI / COVER)", "GK-07 – DETAIL TEPI, TUMPUAN & SAMBUNGAN"]}, "TIRAI": {"code": "TIRAI", "name": "Tirai belakang", "kind": "Di sisi belakang panggung, ±+700 s/d +2850", "sheet": "CV-04", "img": "gk/CV-04.jpg", "alt": "CV-01", "altimg": "gk/CV-01.jpg", "mats": ["CV-04 – TAMPAK BELAKANG (JADI / COVER)", "CV-01 – DENAH LANTAI JADI - POLA COVER GRC 10 MM"]}, "LED": {"code": "LED", "name": "Lampu LED", "kind": "Titik lampu dekoratif (sesuai model)", "sheet": "CV-09", "img": "gk/CV-09.jpg", "alt": "CV-03", "altimg": "gk/CV-03.jpg", "mats": ["CV-09 – AKSONOMETRI JADI (COVER GRC & ATAP)", "CV-03 – TAMPAK DEPAN (JADI / COVER)"]}};
+const OBJIDS = {"1": "P1", "2": "P2", "3": "TANGGA", "4": "PLAT", "5": "BEARER", "6": "JOIST", "7": "PENGAKU", "8": "SKIRT", "9": "GRC", "10": "LISPLANK", "11": "PLATLANDAS", "12": "KOLOM", "13": "RING", "14": "TRUSS", "15": "ATAP", "16": "CAPING", "17": "BAMBU", "18": "BILIK", "19": "TIRAI", "20": "LED"};
+const SHEETS = [{"code": "G-01", "name": "SAMPUL & DAFTAR GAMBAR", "grp": "UMUM", "img": "gk/G-01.jpg"}, {"code": "GK-01", "name": "PERSPEKTIF KONSTRUKSI & SPESIFIKASI", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-01.jpg"}, {"code": "GK-02", "name": "DENAH TITIK PEDESTAL & PONDASI", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-02.jpg"}, {"code": "GK-03", "name": "DENAH BEARER & JOIST HOLLOW 4X8", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-03.jpg"}, {"code": "GK-04", "name": "DENAH COVER GRC 10 MM & PENGAKU", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-04.jpg"}, {"code": "GK-05", "name": "POTONGAN LANTAI A-A & B-B", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-05.jpg"}, {"code": "GK-06", "name": "DETAIL PEDESTAL P1 & P2", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-06.jpg"}, {"code": "GK-07", "name": "DETAIL TEPI, TUMPUAN & SAMBUNGAN", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-07.jpg"}, {"code": "GK-08", "name": "DENAH RANGKA ATAP KANAL C", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-08.jpg"}, {"code": "GK-09", "name": "KUDA-KUDA & DETAIL KANAL C75.75", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-09.jpg"}, {"code": "GK-10", "name": "PERHITUNGAN RINGKAS & DAFTAR MATERIAL", "grp": "GK KONSTRUKSI (ASLI, 21-12-2026)", "img": "gk/GK-10.jpg"}, {"code": "KS-01", "name": "DENAH TITIK PEDESTAL & PONDASI (DIMENSI AS KE AS)", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-01.jpg"}, {"code": "KS-02", "name": "DENAH BEARER, JOIST & PENGAKU HOLLOW 40x80x2", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-02.jpg"}, {"code": "KS-03", "name": "DENAH RANGKA ATAP KANAL C75.75 & KOLOM BAMBU", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-03.jpg"}, {"code": "KS-04", "name": "TAMPAK DEPAN - KONSTRUKSI", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-04.jpg"}, {"code": "KS-05", "name": "TAMPAK SAMPING KANAN - KONSTRUKSI", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-05.jpg"}, {"code": "KS-06", "name": "POTONGAN A-A (AS 3) - KONSTRUKSI", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-06.jpg"}, {"code": "KS-07", "name": "POTONGAN B-B (AS C) - KONSTRUKSI", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-07.jpg"}, {"code": "KS-08", "name": "AKSONOMETRI KONSTRUKSI (COVER DISEMBUNYIKAN)", "grp": "KONSTRUKSI - DETAIL DIMENSI (AS KE AS)", "img": "gk/KS-08.jpg"}, {"code": "CV-01", "name": "DENAH LANTAI JADI - POLA COVER GRC 10 MM", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-01.jpg"}, {"code": "CV-02", "name": "DENAH ATAP (TAMPAK ATAS)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-02.jpg"}, {"code": "CV-03", "name": "TAMPAK DEPAN (JADI / COVER)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-03.jpg"}, {"code": "CV-04", "name": "TAMPAK BELAKANG (JADI / COVER)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-04.jpg"}, {"code": "CV-05", "name": "TAMPAK SAMPING KIRI (JADI / COVER)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-05.jpg"}, {"code": "CV-06", "name": "TAMPAK SAMPING KANAN (JADI / COVER)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-06.jpg"}, {"code": "CV-07", "name": "POTONGAN A-A (AS 3) - JADI", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-07.jpg"}, {"code": "CV-08", "name": "POTONGAN B-B (AS C) - JADI", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-08.jpg"}, {"code": "CV-09", "name": "AKSONOMETRI JADI (COVER GRC & ATAP)", "grp": "JADI / SUDAH DI-COVER", "img": "gk/CV-09.jpg"}, {"code": "AX-01", "name": "BUILDING AXONOMETRIC VIEW (ROOF & CEILING OMITTED)", "grp": "AKSONOMETRI", "img": "gk/AX-01.jpg"}];
+const pickables = [], allMeshes = [];
+const ray = new THREE.Raycaster();
+let down = null, nPtr = 0, selCode = null, hiMesh = null;
+renderer.domElement.addEventListener('pointerdown', e => { nPtr++; down = nPtr === 1 ? {x: e.clientX, y: e.clientY, t: performance.now()} : null; });
+const endPtr = e => {
+  nPtr = Math.max(0, nPtr - 1);
+  if (down && nPtr === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8 && performance.now() - down.t < 450) pick(e);
+  if (nPtr === 0) down = null;
+};
+renderer.domElement.addEventListener('pointerup', endPtr);
+renderer.domElement.addEventListener('pointercancel', () => { nPtr = 0; down = null; });
+function visibleChain(o){ for (; o; o = o.parent) if (!o.visible) return false; return true; }
+function pick(e){
+  const r = renderer.domElement.getBoundingClientRect();
+  const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(v, orthoOn ? ortho : camera);
+  const hits = ray.intersectObjects(allMeshes.filter(visibleChain), false);
+  // anything nearer that is not pickable (walls without finish id etc.) also counts
+  let id = 0;
+  for (const h of hits){
+    if (h.point.y > cutPlane.constant + 0.001) continue;
+    const at = h.object.geometry.attributes._objid; id = at ? Math.round(at.getX(h.face.a)) : 0; break;
+  }
+  const code = OBJIDS[id];
+  if (code && ITEMS[code]) select(code); else deselect();
+}
+function highlight(code){
+  if (hiMesh){ scene.remove(hiMesh); hiMesh.geometry.dispose(); hiMesh = null; }
+  if (!code) return;
+  const ids = Object.keys(OBJIDS).filter(k => OBJIDS[k] === code).map(Number);
+  const out = [];
+  pickables.forEach(m => {
+    const g = m.geometry, pos = g.attributes.position, oid = g.attributes._objid, idx = g.index;
+    for (let i = 0; i < idx.count; i += 3){
+      const a = idx.getX(i); if (ids.indexOf(Math.round(oid.getX(a))) < 0) continue;
+      for (let k = 0; k < 3; k++){ const j = idx.getX(i + k); out.push(pos.getX(j), pos.getY(j), pos.getZ(j)); }
+    }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  hiMesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: 0xe07a4b, transparent: true, opacity: 0.38, side: THREE.DoubleSide,
+    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: CLIP}));
+  hiMesh.renderOrder = 5; scene.add(hiMesh);
+}
+function select(code){
+  const it = ITEMS[code]; selCode = code;
+  $('cCode').textContent = it.code; $('cName').textContent = it.name; $('cKind').textContent = it.kind + ' · lembar ' + it.sheet;
+  $('cMats').innerHTML = ''; it.mats.forEach(m => { const li = document.createElement('li'); li.textContent = m; $('cMats').appendChild(li); });
+  $('cGo').textContent = 'Gambar kerja · ' + it.sheet; $('cAlt').textContent = it.alt; $('cAlt').hidden = !it.alt;
+  $('card').hidden = false; highlight(code);
+}
+function deselect(){ selCode = null; $('card').hidden = true; highlight(null); }
+$('cClose').addEventListener('click', deselect);
+
+// =================== working drawing viewer ===================
+let saved = null, z = {s: 1, x: 0, y: 0}, imgW = 1, imgH = 1;
+const gkView = $('gkView'), gkImg = $('gkImg');
+function applyZ(){ gkImg.style.transform = 'translate(' + z.x + 'px,' + z.y + 'px) scale(' + z.s + ')'; }
+function fitImg(){ const W = gkView.clientWidth, H = gkView.clientHeight; z.s = Math.min(W / imgW, H / imgH); z.x = (W - imgW * z.s) / 2; z.y = (H - imgH * z.s) / 2; applyZ(); }
+function openGK(arg){
+  const it = (arg && arg.sheet) ? arg : ITEMS[selCode]; if (!it) return;
+  saved = {pos: camera.position.clone(), tgt: controls.target.clone(), opos: ortho.position.clone(), otgt: controls2.target.clone(), ozoom: ortho.zoom, ortho: orthoOn, cut: cutPlane.constant};
+  $('gkTitle').innerHTML = ''; $('gkTitle').textContent = it.sheet + ' – ' + (it.code && it.code !== it.sheet ? it.code + ' ' : '') + it.name;
+  gkImg.onload = () => { imgW = gkImg.naturalWidth; imgH = gkImg.naturalHeight; gkImg.style.width = imgW + 'px'; fitImg(); };
+  gkImg.src = it.img; $('gk').hidden = false;
+}
+function closeGK(){
+  $('gk').hidden = true;
+  if (saved){  // kembali ke view saat gambar kerja dibuka
+    anim = null;
+    camera.position.copy(saved.pos); controls.target.copy(saved.tgt); controls.update();
+    ortho.position.copy(saved.opos); controls2.target.copy(saved.otgt); ortho.zoom = saved.ozoom; ortho.updateProjectionMatrix(); controls2.update();
+    setCut(saved.cut);
+  }
+}
+$('cGo').addEventListener('click', () => openGK());
+$('cAlt').addEventListener('click', () => { const it = ITEMS[selCode]; if (!it) return; const sh = SHEETS.find(x => x.code === it.alt); openGK({sheet: it.alt, code: '', name: sh ? sh.name : it.name, img: it.altimg}); });
+$('sheetSel').addEventListener('change', e => { const v = e.target.value; if (v === '') return; const sh = SHEETS[+v]; openGK({sheet: sh.code, code: '', name: sh.name, img: sh.img}); e.target.value = ''; }); $('gkClose').addEventListener('click', closeGK); $('gkFit').addEventListener('click', fitImg);
+const gp = new Map(); let gl0 = null;
+gkView.addEventListener('pointerdown', e => { gkView.setPointerCapture(e.pointerId); gp.set(e.pointerId, {x: e.clientX, y: e.clientY}); gl0 = null; });
+gkView.addEventListener('pointermove', e => {
+  const p = gp.get(e.pointerId); if (!p) return;
+  if (gp.size === 1){ z.x += e.clientX - p.x; z.y += e.clientY - p.y; }
+  p.x = e.clientX; p.y = e.clientY;
+  if (gp.size >= 2){ const [a, b] = [...gp.values()]; const r = gkView.getBoundingClientRect();
+    const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top, d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (gl0){ const k = d / gl0.d; zoomAt(cx, cy, k); z.x += cx - gl0.cx; z.y += cy - gl0.cy; }
+    gl0 = {cx, cy, d}; }
+  applyZ();
+});
+const gup = e => { gp.delete(e.pointerId); gl0 = null; };
+gkView.addEventListener('pointerup', gup); gkView.addEventListener('pointercancel', gup);
+function zoomAt(cx, cy, k){ const ns = Math.max(0.05, Math.min(8, z.s * k)); k = ns / z.s; z.x = cx - (cx - z.x) * k; z.y = cy - (cy - z.y) * k; z.s = ns; }
+gkView.addEventListener('wheel', e => { e.preventDefault(); const r = gkView.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); applyZ(); }, {passive: false});
+gkView.addEventListener('dblclick', fitImg);
+window.addEventListener('resize', () => { if (!$('gk').hidden) fitImg(); });
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w < h ? 55 : 40; camera.updateProjectionMatrix();
+  fitOrtho();
+}
+window.addEventListener('resize', resize); resize();
+
+camera.position.set(...VIEWS['3d'].pos); controls.target.set(...VIEWS['3d'].tgt); controls.update();
+
+let hintT = setTimeout(() => $('hint').style.opacity = 0, 6000);
+renderer.domElement.addEventListener('pointerdown', () => { $('hint').style.opacity = 0; clearTimeout(hintT); }, {once:true});
+
+// load model
+const loader = new THREE.GLTFLoader();
+function onModel(gltf){
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (o.isMesh){
+      const m = o.material;
+      if (m.map){ m.map.anisotropy = renderer.capabilities.getMaxAnisotropy(); m.map.encoding = THREE.sRGBEncoding; }
+      const ca = o.geometry.attributes.color;
+      if (ca){ const f = new Float32Array(ca.count * 3); for (let i = 0; i < ca.count; i++){ const v = Math.pow(ca.getX(i), 2.2); f[3*i] = f[3*i+1] = f[3*i+2] = v; }
+        o.geometry.setAttribute('color', new THREE.BufferAttribute(f, 3)); }
+      const b = new THREE.MeshBasicMaterial({vertexColors: !!ca, map: m.map || null, color: m.map ? 0xffffff : m.color.clone().convertSRGBToLinear(), side: THREE.DoubleSide,
+        transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, clippingPlanes: CLIP});
+      b.name = m.name; o.material = b; m.dispose();
+      if (b.transparent) o.renderOrder = 2;
+    }
+    if (o.isLine || o.isLineSegments){ o.material.transparent = true; o.material.opacity = /site/.test(o.material.name) ? 0.3 : 0.75; o.material.depthWrite = false; o.material.color.set(0x1a1714); o.material.clippingPlanes = CLIP; }
+    if (o.isMesh && !o.material.transparent) allMeshes.push(o);
+    if (o.isMesh && o.geometry.attributes._objid) pickables.push(o);
+  });
+  root.children.forEach(g => { groups[g.name] = g; });
+  scene.add(root);
+  const pts = [[0, 0], [8, 0], [8, -6], [5.25, -6], [5.25, -7.5], [2.75, -7.5], [2.75, -6], [0, -6], [0, 0]].map(p => new THREE.Vector3(p[0], 0, p[1]));
+  cutRing = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({color:0xb4552d}));
+  scene.add(cutRing);
+  setCut(TOP);
+  $('load').hidden = true;
+  fromHash();
+}
+function fail(){ $('loadTxt').textContent = 'Model gagal dimuat. Muat ulang halaman untuk mencoba lagi.'; }
+// model is published as base64 text (binary .glb is not a served type)
+(async () => {
+  try {
+    const res = await fetch('model.glb');
+    if (!res.ok) throw new Error(res.status);
+    const total = +res.headers.get('content-length') || 2273608;
+    const reader = res.body.getReader(); const chunks = []; let got = 0;
+    for (;;){
+      const {done, value} = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length;
+      $('prog').firstElementChild.style.width = Math.min(100, 100 * got / total).toFixed(0) + '%';
+      $('loadTxt').textContent = 'Memuat model 3D… ' + Math.min(100, 100 * got / total).toFixed(0) + '%';
+    }
+    const buf = new Uint8Array(await new Blob(chunks).arrayBuffer());
+    $('loadTxt').textContent = 'Menyiapkan tampilan…';
+    loader.parse(buf.buffer, './', onModel, fail);
+  } catch (e) { fail(); }
+})();
+
+function loop(now){
+  requestAnimationFrame(loop);
+  if (anim) anim(now);
+  if (orthoOn) controls2.update(); else controls.update();
+  renderer.render(scene, orthoOn ? ortho : camera);
+}
+requestAnimationFrame(loop);
+})();
+</script>
